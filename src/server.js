@@ -34,6 +34,7 @@ const C = require('./codec');
 
 const env = process.env;
 const PORT = Number(env.PORT) || 8080;
+const HOST = env.HOST || undefined;
 // Náhled / demo: jen čte knihovnu z Radarru/Sonarru, nic nestahuje, neimportuje, nemaže ani neposílá notifikace
 const READ_ONLY = /^(1|true|yes)$/i.test(env.READ_ONLY || '');
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -269,7 +270,7 @@ route('PUT', '/api/settings', async (req) => {
   store.save();
   store.log('info', I18N.t('server.settingsSaved'));
   // Nová retence záloh platí hned, i pro stávající zálohy
-  if (retentionKeys() !== backupRetention) ctx.backups.tick();
+  if (!READ_ONLY && retentionKeys() !== backupRetention) ctx.backups.tick();
   // Zapnuté první stažení: hned si zapamatovat, co teď chybí (to se Updaterru netýká)
   if (!READ_ONLY && [store.settings.firstGrab, store.settings.firstGrabMovies, store.settings.firstGrabSeries].join() !== firstGrabWas) {
     if (store.settings.firstGrab) ctx.firstGrab.poke(0); else ctx.firstGrab.poll().catch(() => {});
@@ -662,7 +663,7 @@ async function main() {
     console.error(I18N.t('server.noArr'));
   }
   // Web naslouchá hned, ať je vidět stav (a projde kontrola zdraví), i když se ještě čeká na služby
-  server.listen(PORT, () => store.log('info', I18N.t(READ_ONLY ? 'server.listeningReadOnly' : 'server.listening', { port: PORT })));
+  server.listen(PORT, HOST, () => store.log('info', I18N.t(READ_ONLY ? 'server.listeningReadOnly' : 'server.listening', { port: PORT })));
   // Po restartu serveru startují služby zároveň s Updaterrem: chvíli na ně počkat, chybu hlásit až potom
   const waitMs = startupWaitMs(env);
   const deadline = Date.now() + waitMs;
