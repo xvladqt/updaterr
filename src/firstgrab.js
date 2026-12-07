@@ -417,7 +417,7 @@ class FirstGrab {
   // Vrací frontu bez zrušených záznamů.
   async cancelForeign(d, records) {
     const { store } = this.ctx;
-    if (!store.settings.firstGrabCancelArr) return records;
+    if (!store.settings.firstGrabCancelArr || store.settings.qbitKeepTorrents) return records;
     const parts = this.ctx.downloads.partsOf(d).filter((x) => !['failed', 'dismissed'].includes(x.state));
     if (parts.some((x) => !x.downloadId && !x.infoHash)) {
       await this.identify(d).catch(() => {});

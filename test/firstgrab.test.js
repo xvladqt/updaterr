@@ -155,6 +155,29 @@ test('vypnuté zrušení: cizí stažení zůstane', async () => {
   assert.strictEqual(removed.length, 0);
 });
 
+test('keep torrents prevents cancelling foreign grabs or removing failed/cancelled downloads from the client', async () => {
+  const { ctx, store, removed, queue } = setup({
+    settings: { qbitKeepTorrents: true, retryOnStall: false },
+    queue: [{ id: 10, movieId: 1, downloadId: 'RADARR', title: 'foreign', sizeleft: 1 }],
+  });
+  await ctx.firstGrab.tick();
+  const d = Object.values(store.s.downloads)[0];
+  assert.ok(d?.first);
+  assert.deepStrictEqual(removed, []);
+  queue.push({ id: 20, movieId: 1, downloadId: 'OURS', title: d.title, size: 4e9, sizeleft: 4e9, status: 'failed' });
+  await ctx.downloads.tick();
+  assert.strictEqual(d.state, 'failed');
+  assert.deepStrictEqual(removed, [{ id: 20, blocklist: true, removeFromClient: false }]);
+
+  const other = setup({ settings: { qbitKeepTorrents: true } });
+  await other.ctx.firstGrab.tick();
+  const cancelled = Object.values(other.store.s.downloads)[0];
+  cancelled.parts[0].queueId = 30;
+  await other.ctx.downloads.cancel(cancelled.id);
+  assert.strictEqual(cancelled.state, 'cancelled');
+  assert.deepStrictEqual(other.removed, [{ id: 30, blocklist: false, removeFromClient: false }]);
+});
+
 test('hotové první stažení zapne hlídání podle autoWatchNew', () => {
   const store = storeOf({ autoWatchNew: 'auto' });
   const film = { key: 'radarr:1', app: 'radarr', arrId: 1, current: { tier: 1 } };

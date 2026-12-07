@@ -207,7 +207,7 @@ class Downloads {
     for (const part of parts) {
       if (GONE.has(part.state)) continue;
       if (!part.queueId) { missing.push(part.title); continue; }
-      try { await this.client(d.app).removeFromQueue(part.queueId, { blocklist: false }); } catch (e) { missing.push(part.title); store.log('warn', t('download.removeFailed', { label: d.label, error: e.message })); }
+      try { await this.client(d.app).removeFromQueue(part.queueId, { blocklist: false, removeFromClient: !store.settings.qbitKeepTorrents }); } catch (e) { missing.push(part.title); store.log('warn', t('download.removeFailed', { label: d.label, error: e.message })); }
     }
     d.active = false;
     d.state = 'cancelled';
@@ -627,7 +627,7 @@ class Downloads {
     const parts = this.partsOf(d);
     part ??= parts[0];
     if (part.queueId) {
-      try { await this.client(d.app).removeFromQueue(part.queueId, { blocklist: true }); } catch (e) { store.log('warn', t('download.removeFailed', { label: d.label, error: e.message })); }
+      try { await this.client(d.app).removeFromQueue(part.queueId, { blocklist: true, removeFromClient: !store.settings.qbitKeepTorrents }); } catch (e) { store.log('warn', t('download.removeFailed', { label: d.label, error: e.message })); }
     }
     store.s.ignoredGuids[part.guid] = Date.now();
     part.state = 'failed';
