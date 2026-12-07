@@ -359,7 +359,7 @@ function tightestCluster(offsets, toleranceMs) {
  * Výsledek z naměřených míst ({ at, offsetMs, z }, v pořadí podle času).
  * `anchors` = kolik míst se mělo měřit; při předčasném ukončení jich je v results míň.
  */
-function syncVerdict(results, { anchors = results.length, minZ = 7, toleranceMs = 60, minValid = 5 } = {}) {
+function syncVerdict(results, { anchors = results.length, minZ = 7, toleranceMs = 60, minValid = 5, rejectOutliers = false } = {}) {
   const valid = results.filter((r) => r.z >= minZ);
   if (valid.length < minValid) {
     return { ok: false, anchors: results, reason: I18N.t('sync.verdict.noMatch', { valid: valid.length, anchors }) };
@@ -367,7 +367,7 @@ function syncVerdict(results, { anchors = results.length, minZ = 7, toleranceMs 
   const sorted = valid.map((r) => r.offsetMs).sort((x, y) => x - y);
   const median = sorted[Math.floor(sorted.length / 2)];
   const agree = valid.filter((r) => Math.abs(r.offsetMs - median) <= toleranceMs);
-  if (agree.length < minValid) {
+  if (agree.length < minValid || (rejectOutliers && agree.length !== valid.length)) {
     const spread = sorted[sorted.length - 1] - sorted[0];
     const drift = valid.length >= 2 && Math.abs(valid[valid.length - 1].offsetMs - valid[0].offsetMs) > toleranceMs * 3 &&
       valid.every((r, i) => i === 0 || r.offsetMs >= valid[i - 1].offsetMs - toleranceMs) ? I18N.t('sync.verdict.drift') : I18N.t('sync.verdict.otherCut');
@@ -395,7 +395,7 @@ function canStopEarly(results, { anchors, minZ = 7, toleranceMs = 60, minValid =
  * times: měřit v daných místech (s); earlyStop: skončit, jakmile je výsledek jistý (šetří čtení disku); lowPriority: ffmpeg s nízkou prioritou.
  * Obě stopy ze stejného souboru se dekódují jedním čtením.
  */
-async function checkSync(ref, donor, { maxOffsetSec = 30, segmentSec = 60, anchors = 8, times = null, minZ = 7, toleranceMs = 60, minValid = 5, earlyStop = false, lowPriority = false } = {}) {
+async function checkSync(ref, donor, { maxOffsetSec = 30, segmentSec = 60, anchors = 8, times = null, minZ = 7, toleranceMs = 60, minValid = 5, earlyStop = false, lowPriority = false, rejectOutliers = false } = {}) {
   const dur = Math.min(ref.duration, donor.duration + maxOffsetSec);
   if (!dur || dur < segmentSec * 3) return { ok: false, reason: I18N.t('sync.verdict.tooShort') };
   const maxLag = Math.round(maxOffsetSec * FPS);
@@ -403,7 +403,7 @@ async function checkSync(ref, donor, { maxOffsetSec = 30, segmentSec = 60, ancho
   // `times` = měřit přesně v těchto místech (s) místo rovnoměrně rozložených
   const points = times || [...Array(anchors).keys()].map((k) => dur * (0.08 + (0.84 * k) / Math.max(1, anchors - 1)));
   anchors = points.length;
-  const vopts = { anchors, minZ, toleranceMs, minValid };
+  const vopts = { anchors, minZ, toleranceMs, minValid, rejectOutliers };
   const results = [];
   for (const k of earlyStop ? spreadOrder(anchors) : [...points.keys()]) {
     const start = Math.min(points[k], ref.duration - segmentSec - 1);
@@ -428,7 +428,7 @@ async function checkSync(ref, donor, { maxOffsetSec = 30, segmentSec = 60, ancho
     if (missing) { const nb = new Float32Array(b.length + missing); nb.set(b, missing); b = nb; }
     const r = bestLag(a, b, maxLag);
     results.push({ at: Math.round(start), offsetMs: Math.round((-r.lag * 1000) / FPS), z: Math.round(r.z * 10) / 10 });
-    if (earlyStop && results.length < anchors && canStopEarly(results, vopts)) break;
+    if (earlyStop && !rejectOutliers && results.length < anchors && canStopEarly(results, vopts)) break;
   }
   results.sort((x, y) => x.at - y.at);
   return syncVerdict(results, vopts);

@@ -1344,7 +1344,8 @@ class Merger {
   async findSync(j, { tp, dp, ref, track, need, speeds, fps, work }) {
     const st = this.st;
     const T = (p, a) => ({ file: p.file, duration: p.duration, startTime: p.startTime, stream: a.index });
-    const opts = { maxOffsetSec: st.mergeMaxOffsetSec };
+    // A majority can align even if the remaining reliable anchors reveal an edit.
+    const opts = { maxOffsetSec: st.mergeMaxOffsetSec, rejectOutliers: true };
     const dRef = dp.audio.find((a) => a !== track && a.lang && a.lang === ref.lang);
     const cache = new Map();
     // Stopa donoru v požadované rychlosti (a výšce): u 1 přímo z donoru, jinak přepočtená do work/
@@ -1379,7 +1380,7 @@ class Merger {
         // Dabing se od originálu může lišit víc, než korelace snese – zkusit to přes stejný jazyk v donoru
         const rsrc = await source(dRef, speed);
         const s2 = await A.checkSync(T(tp, ref), T(rsrc.p, rsrc.track), opts);
-        const s3 = s2.ok ? await A.checkSync(T(rsrc.p, rsrc.track), T(src.p, src.track), { maxOffsetSec: 5 }) : null;
+        const s3 = s2.ok ? await A.checkSync(T(rsrc.p, rsrc.track), T(src.p, src.track), { maxOffsetSec: 5, rejectOutliers: true }) : null;
         if (s2.ok && s3?.ok) {
           sync = { ...s2, offsetMs: s2.offsetMs + s3.offsetMs };
           via = I18N.t('merge.via.donorRef', { ref: L.label(ref.lang) });
@@ -1447,7 +1448,9 @@ class Merger {
     const oRef = op.audio[refPos];
     if (!oNew || !oRef) throw new Error(I18N.t('merge.resultNoTrack'));
     // Ověřit v místech, kde měření před sloučením vyšlo spolehlivě (jinak tiché scény shodí i dobrý výsledek)
-    const verify = await A.checkSync(T(op, oRef), T(op, oNew), A.verifyOpts(sync, { maxOffsetSec: 5, anchors: 6, minValid: 4 }));
+    const verify = await A.checkSync(T(op, oRef), T(op, oNew), {
+      ...A.verifyOpts(sync, { maxOffsetSec: 5, anchors: 6, minValid: 4 }), rejectOutliers: true,
+    });
     if (!verify.ok || Math.abs(verify.offsetMs) > 80) {
       throw donorError(I18N.t('merge.verifyFailed', { reason: verify.reason || verify.offsetMs + ' ms' }), { mismatch: true, code: 'verify' });
     }

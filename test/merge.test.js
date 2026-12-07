@@ -18,6 +18,14 @@ function mkStore(extra = {}) {
   return { settings: { ...DEFAULT_SETTINGS, stagingDir: '/tmp/updaterr-test', ...extra }, s: { ignoredGuids: {}, items: {}, watchSeries: {} }, save() {} };
 }
 
+test('strict donor sync rejects a high-confidence minority with a different offset', () => {
+  const { syncVerdict } = require('../src/audio');
+  const anchors = Array.from({ length: 8 }, (_, i) => ({ at: i * 100, z: 20, offsetMs: i < 3 ? 0 : -20000 }));
+  assert.strictEqual(syncVerdict(anchors).ok, true);
+  assert.strictEqual(syncVerdict(anchors, { rejectOutliers: true }).ok, false);
+  assert.strictEqual(syncVerdict(anchors.map((a) => ({ ...a, offsetMs: 12 })), { rejectOutliers: true }).ok, true);
+});
+
 test('parseEpisode', () => {
   assert.deepStrictEqual(parseEpisode('Show.S02E05.1080p.mkv'), { s: 2, e: 5 });
   assert.deepStrictEqual(parseEpisode('dir/Show 2x07 - Name.mkv'), { s: 2, e: 7 });
