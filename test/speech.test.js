@@ -24,6 +24,17 @@ test('vote – úseky bez řeči se nepočítají', () => {
   assert.strictEqual(v.samples, 3);
 });
 
+test('repeated low-probability Whisper guesses do not override a track tag', () => {
+  const detected = vote([
+    { lang: 'la', p: 0.33203, speechSec: 80.74 },
+    { lang: 'la', p: 0.383017, speechSec: 80.85 },
+    { lang: 'la', p: 0.248343, speechSec: 56.97 },
+    { lang: 'hu', p: 0.311819, speechSec: 31.63 },
+  ]);
+  assert.deepStrictEqual(reconcile('uk', detected), { lang: 'uk', corrected: false });
+  assert.deepStrictEqual(reconcile(null, detected), { lang: null, corrected: false });
+});
+
 test('reconcile – kdy věřit poslechu', () => {
   const sure = (lang) => ({ lang, confidence: 0.9, agree: 3, samples: 4 });
   // YouTube webm: česká stopa označená jako eng

@@ -55,7 +55,9 @@ function parseWhisper(out) {
 
 // Hlasování přes úseky: vážené pravděpodobností, úseky bez řeči se nepočítají
 function vote(samples) {
-  const used = samples.filter((s) => s.lang && (s.speechSec == null || s.speechSec >= MIN_SPEECH_SEC));
+  // The winning share is relative to other votes, not an absolute probability.
+  // Discard guesses that are less probable than all alternatives combined.
+  const used = samples.filter((s) => s.lang && s.p >= 0.5 && (s.speechSec == null || s.speechSec >= MIN_SPEECH_SEC));
   if (!used.length) return { lang: null, confidence: 0, samples: used.length };
   const score = {};
   for (const s of used) score[s.lang] = (score[s.lang] || 0) + s.p;
