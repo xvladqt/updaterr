@@ -70,12 +70,15 @@ function audioFromMediaInfo(audioLanguages) {
 // v seznamu jazyků spojeném / - +, když je v něm aspoň jeden jednoznačný jazyk. Nahradí se jednoznačným slovem.
 const PAIR_RE = /(?<![\p{L}\p{N}])[a-z]{2,3}(?:[\/+-][a-z]{2,3})+(?![\p{L}\p{N}])/gu;
 const strongToken = (code) => LANGS.get(code)?.tokens.find((w) => langOf(w) === code) || null;
+// UA is a country abbreviation. Expand it only in an explicit language list or marker.
+const listToken = (code) => strongToken(code === 'ua' ? 'uk' : code);
 function expandPairs(s) {
   return s.replace(PAIR_RE, (m) => {
     const parts = m.split(/[\/+-]/);
-    if (!parts.some((p) => langOf(p)) || !parts.every((p) => langOf(p) || strongToken(p))) return m;
-    return parts.map((p) => (langOf(p) ? p : strongToken(p))).join(' ');
+    if (!parts.some((p) => langOf(p)) || !parts.every((p) => langOf(p) || listToken(p))) return m;
+    return parts.map((p) => (langOf(p) ? p : listToken(p))).join(' ');
   })
+    .replace(/\[\s*ua\s*\]|\(\s*ua\s*\)/gu, '[ukr]')
     // Samotný kód v závorkách – "(DE)", "[ES]", "(IT dabing)": v závorce je to označení jazyka, ne slovo
     .replace(/([([])\s*([a-z]{2,3})(?=\s*[)\]]|\s+\p{L})/gu, (m, br, code) => (!langOf(code) && strongToken(code) ? `${br}${strongToken(code)}` : m));
 }
