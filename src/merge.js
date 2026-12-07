@@ -51,15 +51,22 @@ function backupOriginal(file, backupDir) {
   fs.mkdirSync(backupDir, { recursive: true });
   const dest = path.join(backupDir, path.basename(file));
   try {
-    if (fs.existsSync(dest) && fs.statSync(dest).ino === fs.statSync(file).ino) return 'hardlink';
+    const source = fs.lstatSync(file);
+    if (!source.isFile()) throw new Error('Backup source is not a regular file');
+    if (fs.existsSync(dest)) {
+      const existing = fs.lstatSync(dest);
+      if (existing.isFile() && existing.dev === source.dev && existing.ino === source.ino) return 'hardlink';
+    }
     fs.linkSync(file, dest);
     return 'hardlink';
   } catch (e) {
+    // An existing destination may be a hardlink to a seeding file. Never copy over it.
+    if (e.code !== 'EXDEV') throw e;
     try {
       const size = fs.statSync(file).size;
       const free = fs.statfsSync(backupDir);
       if (free.bavail * free.bsize < size * 1.05) throw new Error(I18N.t('merge.backupNoSpace'));
-      fs.copyFileSync(file, dest);
+      fs.copyFileSync(file, dest, fs.constants.COPYFILE_EXCL);
       return 'kopie';
     } catch (e2) {
       throw new Error(I18N.t('merge.backupFailed', { error: e.code || e.message, error2: e2.message }));
